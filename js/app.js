@@ -265,6 +265,15 @@
         '<div class="sub">🕘 ' + range(r.hour) + '　👤 ' + esc(r.student) + '</div></div>' +
         (r.status === 'active' ? '<button class="btn btn-danger btn-sm" data-act="cancel" data-id="' + r.id + '">取消預約</button>' : '') + '</div>';
     }).join('') : '<div class="empty">此日期沒有有效預約</div>';
+
+    var all = S.all().filter(function (r) { return r.status === 'active' && !S.hasStarted(r); })
+      .sort(function (x, y) { return (x.date + String(x.hour).padStart(2,'0')) < (y.date + String(y.hour).padStart(2,'0')) ? -1 : 1; });
+    $('adminAll').innerHTML = all.length ? all.map(function (r) {
+      var f = S.facility(r.facilityId);
+      return '<div class="item"><div><b>' + esc(f ? f.name : '（已移除場地）') + '</b>' +
+        '<div class="sub">📆 ' + r.date + '　🕘 ' + range(r.hour) + '　👤 ' + esc(r.student) + '</div></div>' +
+        '<button class="btn btn-danger btn-sm" data-act="cancel" data-id="' + r.id + '">取消此預約</button></div>';
+    }).join('') : '<div class="empty">目前沒有進行中的預約</div>';
   }
 
   /* ---------- 事件 ---------- */
