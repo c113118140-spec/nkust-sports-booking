@@ -38,7 +38,7 @@
   function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch (e) { return false; } }
   function api(path, opts) {
     opts = opts || {};
-    opts.headers = Object.assign({ 'apikey': CFG.anonKey, 'Authorization': 'Bearer ' + CFG.anonKey, 'Content-Type': 'application/json' }, opts.headers || {});
+    opts.headers = Object.assign({ 'apikey': CFG.anonKey, 'Authorization': 'Bearer ' + ((window.Auth && Auth.accessToken()) || CFG.anonKey), 'Content-Type': 'application/json' }, opts.headers || {});
     return fetch(CFG.url.replace(/\/$/, '') + '/rest/v1/' + path, opts).then(function (res) {
       if (res.status === 204) return null;
       return res.json().catch(function () { return null; }).then(function (body) {
@@ -48,7 +48,7 @@
     });
   }
   function mapFacility(f) { return { id: f.id, name: f.name, type: f.type, icon: f.icon, location: f.location, open: f.open_hour, close: f.close_hour, status: f.status }; }
-  function mapReservation(r) { return { id: r.id, facilityId: r.facility_id, date: r.date, hour: r.hour, student: r.student, status: r.status, createdAt: r.created_at }; }
+  function mapReservation(r) { return { id: r.id, facilityId: r.facility_id, date: r.date, hour: r.hour, student: r.student, userId: r.user_id, status: r.status, createdAt: r.created_at }; }
   function refresh() {
     if (!ONLINE) return Promise.resolve(false);
     return Promise.all([api('facilities?select=*&order=id'), api('reservations?select=*&order=date,hour')])
@@ -100,6 +100,8 @@
       return s;
     },
     create: function (fid, date, hour, name) {
+      if (ONLINE && !(window.Auth && Auth.isLoggedIn()))
+        return Promise.resolve({ ok: false, msg: '請先登入才能預約', needLogin: true });
       var f = Store.facility(fid);
       if (!f) return Promise.resolve({ ok: false, msg: '找不到場地' });
       if (!name) return Promise.resolve({ ok: false, msg: '請輸入預約人姓名' });
@@ -114,7 +116,7 @@
         return Promise.resolve({ ok: true, reservation: rec });
       }
       return api('reservations', { method: 'POST', headers: { 'Prefer': 'return=representation' },
-        body: JSON.stringify({ facility_id: fid, date: date, hour: hour, student: name }) })
+        body: JSON.stringify({ facility_id: fid, date: date, hour: hour, student: name, user_id: Auth.user().id }) })
         .then(function (rows) { return refresh().then(function () { return { ok: true, reservation: rows && rows[0] ? mapReservation(rows[0]) : null }; }); })
         .catch(function (err) {
           return refresh().then(function () {

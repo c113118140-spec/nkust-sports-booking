@@ -44,6 +44,13 @@
 
   /* ---------- 導覽 ---------- */
   function show(view) {
+    if (S.online && (view === 'book' || view === 'mine') && !Auth.isLoggedIn()) {
+      toast('請先登入才能預約', 'err'); view = 'login';
+    }
+    if (S.online && view === 'admin' && !Auth.isAdmin()) {
+      toast(Auth.isLoggedIn() ? '只有管理員帳號可以進入管理員頁面' : '請先以管理員帳號登入', 'err');
+      view = 'login';
+    }
     currentView = view;
     document.querySelectorAll('.view').forEach(function (s) {
       s.classList.toggle('active', s.getAttribute('data-view') === view);
@@ -63,6 +70,7 @@
     if (currentView === 'book') renderBook();
     if (currentView === 'mine') renderMine();
     if (currentView === 'admin') renderAdmin();
+    if (currentView === 'login') renderAuth();
   }
 
   /* ---------- 場地卡片 ---------- */
@@ -107,7 +115,8 @@
     if (cur && S.facility(cur)) sel.value = cur;
     var d = $('bDate'); d.min = S.today();
     if (!validDate(d.value) || d.value < S.today()) d.value = S.today();
-    if (document.activeElement !== $('bName')) $('bName').value = getName();
+    if (S.online && Auth.isLoggedIn()) { $('bName').value = Auth.displayName(); $('bName').readOnly = true; }
+    else if (document.activeElement !== $('bName')) $('bName').value = getName();
     renderSlots();
   }
 
@@ -164,6 +173,22 @@
   }
 
   function renderMine() {
+    if (S.online) {
+      var box0 = $('myList');
+      $('mName').value = Auth.displayName(); $('mName').readOnly = true;
+      $('mDemoNames').innerHTML = '';
+      var uid = Auth.user() && Auth.user().id;
+      var list0 = S.reservationsOf(Auth.displayName()).filter(function (r) { return r.userId === uid; });
+      if (!list0.length) { box0.innerHTML = '<div class="empty">您目前沒有預約紀錄</div>'; return; }
+      box0.innerHTML = list0.map(function (r) {
+        var f = S.facility(r.facilityId), st = resStatus(r);
+        return '<div class="item ' + st.cls + '"><div><b>' + esc(f ? f.name : '（已移除場地）') + '</b> ' + st.tag +
+          '<div class="sub">📆 ' + r.date + '　🕘 ' + range(r.hour) + '</div></div>' +
+          (r.status === 'active' && !S.hasStarted(r) ? '<button class="btn btn-danger btn-sm" data-act="cancel" data-id="' + r.id + '">取消預約</button>' : '') +
+          '</div>';
+      }).join('');
+      return;
+    }
     var inp = $('mName');
     if (document.activeElement !== inp && !inp.value) inp.value = getName();
     $('mDemoNames').innerHTML = S.studentNames().map(function (n) {
@@ -184,7 +209,8 @@
 
   function doCancel(id) {
     var r = null;
-    S.reservationsOf($('mName').value.trim()).forEach(function (x) { if (x.id === id) r = x; });
+    S.reservationsOn(S.today()).concat(S.reservationsOf(Auth.displayName())).forEach(function (x) { if (x.id === id) r = x; });
+    if (!r && S.online) { /* 從全部紀錄找 */ S.studentNames().forEach(function(n){ S.reservationsOf(n).forEach(function(x){ if(x.id===id) r=x; }); }); }
     if (!r) { toast('找不到此預約', 'err'); return; }
     if (r.status === 'cancelled') { toast('此預約已取消', 'err'); renderMine(); return; }
     if (S.hasStarted(r)) { toast('無法取消已開始的預約', 'err'); renderMine(); return; }
@@ -194,7 +220,7 @@
       if (!ok) { toast('已保留原預約'); return; }
       S.cancel(id).then(function (res) {
         toast(res.ok ? '取消成功，時段已釋放' : res.msg, res.ok ? 'ok' : 'err');
-        renderMine();
+        renderAll();
       });
     });
   }
@@ -236,7 +262,8 @@
     $('adminDetail').innerHTML = recs.length ? recs.map(function (r) {
       var f = S.facility(r.facilityId);
       return '<div class="item"><div><b>' + esc(f ? f.name : '') + '</b> ' + resStatus(r).tag +
-        '<div class="sub">🕘 ' + range(r.hour) + '　👤 ' + esc(r.student) + '</div></div></div>';
+        '<div class="sub">🕘 ' + range(r.hour) + '　👤 ' + esc(r.student) + '</div></div>' +
+        (r.status === 'active' ? '<button class="btn btn-danger btn-sm" data-act="cancel" data-id="' + r.id + '">取消預約</button>' : '') + '</div>';
     }).join('') : '<div class="empty">此日期沒有有效預約</div>';
   }
 
@@ -329,5 +356,41 @@
   // 其他人的預約/取消同步進來時，重新渲染目前畫面（管理員編輯中不打斷）
   S.onChange(function () { if (!$('dlg').open && currentView !== 'admin') renderAll(); });
 
-  S.ready.then(function () { show('home'); });
+  /* ---------- 登入 ---------- */
+  function renderAuth() {
+    var logged = Auth.isLoggedIn();
+    $('authLoggedOut').style.display = logged ? 'none' : '';
+    $('authLoggedIn').style.display = logged ? '' : 'none';
+    if (logged) {
+      $('authWho').innerHTML = '已登入：<b>' + esc(Auth.displayName()) + '</b>' +
+        (Auth.isAdmin() ? '（管理員）' : '（學生）') +
+        '<br><span class="sub">' + esc(Auth.user().email) + '</span>';
+    }
+    $('navLogin').textContent = logged ? '👤 ' + Auth.displayName() : '🔑 登入';
+  }
+  function authValues() {
+    return { name: $('authName').value.trim(), email: $('authEmail').value.trim(), password: $('authPassword').value };
+  }
+  $('authSignIn').addEventListener('click', function () {
+    var v = authValues();
+    if (!v.email || !v.password) { toast('請輸入 Email 和密碼', 'err'); return; }
+    Auth.signIn(v.email, v.password).then(function () {
+      toast('登入成功，歡迎 ' + Auth.displayName(), 'ok'); renderAuth(); show('book');
+    }).catch(function (e) { toast(e.message, 'err'); });
+  });
+  $('authSignUp').addEventListener('click', function () {
+    var v = authValues();
+    if (!v.name) { toast('請先填姓名', 'err'); return; }
+    if (!v.email || !v.password) { toast('請輸入 Email 和密碼', 'err'); return; }
+    Auth.signUp(v.email, v.password, v.name).then(function (res) {
+      if (res.needConfirm) { toast('註冊成功，請到信箱點驗證連結後再登入', 'ok'); renderAuth(); }
+      else { toast('註冊並登入成功，歡迎 ' + Auth.displayName(), 'ok'); renderAuth(); show('book'); }
+    }).catch(function (e) { toast(e.message, 'err'); });
+  });
+  $('authSignOut').addEventListener('click', function () {
+    Auth.signOut().then(function () { toast('已登出', 'ok'); renderAuth(); show('home'); });
+  });
+  Auth.onChange(function () { renderAuth(); });
+
+  Promise.all([S.ready, Auth.ready]).then(function () { renderAuth(); show('home'); });
 })();
