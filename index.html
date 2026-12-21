@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<div class="demo-banner">⚠️ 單一瀏覽器示範版本：資料僅儲存在本機瀏覽器 localStorage，無真正的使用者驗證，也不會與其他裝置或使用者同步。</div>
+<div class="demo-banner" id="demoBanner">⚠️ 單一瀏覽器示範版本：資料僅儲存在本機瀏覽器 localStorage，無真正的使用者驗證，也不會與其他裝置或使用者同步。</div>
 
 <header class="topbar">
   <div class="wrap topbar-in">
@@ -157,7 +157,9 @@
 
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+<script src="js/config.js"></script>
 <script src="js/store.js"></script>
+<script>if(window.Store&&Store.online){var b=document.getElementById("demoBanner");b.textContent="✅ 多人同步版本：預約資料存放在共用資料庫，所有人看到的時段一致（約每 5 秒自動更新）。目前未設置登入驗證。";}</script>
 <script src="js/app.js"></script>
 </body>
 </html>

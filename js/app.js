@@ -144,14 +144,15 @@
       '<p>預約人：<b>' + esc(name) + '</b><br>場地：<b>' + esc(f.name) + '</b><br>日期：<b>' + date +
       '</b><br>時段：<b>' + range(hour) + '</b></p>', '確認預約').then(function (ok) {
       if (!ok) { toast('已取消預約操作'); return; }
-      var res = S.create(f.id, date, hour, name);
-      if (res.ok) {
-        selectedHour = null;
-        toast('預約成功！' + f.name + ' ' + date + ' ' + range(hour), 'ok');
-      } else {
-        toast(res.msg, 'err');
-      }
-      renderSlots();
+      S.create(f.id, date, hour, name).then(function (res) {
+        if (res.ok) {
+          selectedHour = null;
+          toast('預約成功！' + f.name + ' ' + date + ' ' + range(hour), 'ok');
+        } else {
+          toast(res.msg, 'err');
+        }
+        renderSlots();
+      });
     });
   }
 
@@ -191,9 +192,10 @@
     confirmBox('確認取消預約',
       '<p>' + esc(f ? f.name : '') + '<br>' + r.date + ' ' + range(r.hour) + '<br>取消後該時段將釋放給其他人預約。</p>', '確認取消').then(function (ok) {
       if (!ok) { toast('已保留原預約'); return; }
-      var res = S.cancel(id);
-      toast(res.ok ? '取消成功，時段已釋放' : res.msg, res.ok ? 'ok' : 'err');
-      renderMine();
+      S.cancel(id).then(function (res) {
+        toast(res.ok ? '取消成功，時段已釋放' : res.msg, res.ok ? 'ok' : 'err');
+        renderMine();
+      });
     });
   }
 
@@ -266,14 +268,17 @@
       doCancel(id);
     } else if (act === 'toggle') {
       var ff = S.facility(id), next = ff.status === 'open' ? 'closed' : 'open';
-      S.setStatus(id, next);
-      toast(ff.name + (next === 'open' ? ' 已設為開放' : ' 已設為暫停開放'), 'ok');
-      renderAdmin();
+      S.setStatus(id, next).then(function (ok) {
+        toast(ok ? ff.name + (next === 'open' ? ' 已設為開放' : ' 已設為暫停開放') : '更新失敗，請稍後再試', ok ? 'ok' : 'err');
+        renderAdmin();
+      });
     } else if (act === 'saveHours') {
       var o = parseInt($('o_' + id).value, 10), c = parseInt($('c_' + id).value, 10);
-      if (isNaN(o) || isNaN(c) || !S.setHours(id, o, c)) toast('開放時段不正確（開始需小於結束，範圍 0–24）', 'err');
-      else toast('開放時段已更新', 'ok');
-      renderAdmin();
+      if (isNaN(o) || isNaN(c) || o < 0 || c > 24 || o >= c) { toast('開放時段不正確（開始需小於結束，範圍 0–24）', 'err'); return; }
+      S.setHours(id, o, c).then(function (ok) {
+        toast(ok ? '開放時段已更新' : '更新失敗，請稍後再試', ok ? 'ok' : 'err');
+        renderAdmin();
+      });
     }
   });
 
@@ -299,17 +304,21 @@
     var name = $('aName').value.trim(), type = $('aType').value.trim(), loc = $('aLoc').value.trim();
     if (!name || !type || !loc) { toast('請填寫完整場地資料', 'err'); return; }
     if (isNaN(o) || isNaN(c) || o < 0 || c > 24 || o >= c) { toast('開放時段不正確（開始需小於結束）', 'err'); return; }
-    S.addFacility({ name: name, type: type, location: loc, open: o, close: c });
-    this.reset(); $('aOpen').value = 8; $('aClose').value = 21;
-    toast('已新增場地：' + name, 'ok');
-    renderAdmin();
+    var form = this;
+    S.addFacility({ name: name, type: type, location: loc, open: o, close: c }).then(function (ok) {
+      if (ok) { form.reset(); $('aOpen').value = 8; $('aClose').value = 21; }
+      toast(ok ? '已新增場地：' + name : '新增失敗，請稍後再試', ok ? 'ok' : 'err');
+      renderAdmin();
+    });
   });
   $('resetBtn').addEventListener('click', function () {
     confirmBox('重設示範資料', '<p>將清除所有預約與場地修改，並還原預設示範資料。</p>', '確認重設').then(function (ok) {
       if (!ok) return;
-      S.reset(); selectedHour = null;
-      toast('示範資料已重設', 'ok');
-      renderAll();
+      S.reset().then(function (ok) {
+        selectedHour = null;
+        toast(ok ? (S.online ? '已清除所有預約紀錄' : '示範資料已重設') : '重設失敗，請稍後再試', ok ? 'ok' : 'err');
+        renderAll();
+      });
     });
   });
 
@@ -317,6 +326,8 @@
   setInterval(function () { if (!$('dlg').open && currentView !== 'admin' && currentView !== 'book') renderAll(); }, 60000 * 5);
   // 換日或其他分頁修改資料時同步畫面
   window.addEventListener('storage', function () { location.reload(); });
+  // 其他人的預約/取消同步進來時，重新渲染目前畫面（管理員編輯中不打斷）
+  S.onChange(function () { if (!$('dlg').open && currentView !== 'admin') renderAll(); });
 
-  show('home');
+  S.ready.then(function () { show('home'); });
 })();
