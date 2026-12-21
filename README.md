@@ -160,3 +160,23 @@ A → B → C → E → F → G
 本次作業完成四位組員的工作分配、專題甘特圖及 PERT/CPM 圖。
 
 透過工作分配明確區分每位組員的負責項目，利用甘特圖規劃工作時程，並透過 PERT/CPM 圖分析工作之間的依賴關係及關鍵路徑，以確保專題能依照規劃順利進行。
+
+## 十一、最新版本：多人同步＋登入驗證（2026-12-21）
+
+線上網站：https://c113118140-spec.github.io/nkust-sports-booking/
+
+- 預約資料存放在 Supabase 共用資料庫，所有使用者看到的時段一致，約每 5 秒自動同步更新。
+- 資料庫唯一索引防止同一場地、同一時段被重複預約；兩人同時預約只有一人成功。
+- 使用 Supabase Auth 登入（Email＋密碼）：未登入只能瀏覽場地，登入後才能預約。
+- 學生只能取消自己的預約；管理員（profiles.role = 'admin'）可管理場地、查看全部預約並取消任何人的預約。
+- 權限由資料庫 Row Level Security 強制執行，不是只在畫面阻擋。
+
+### 相關檔案
+
+| 檔案 | 說明 |
+|---|---|
+| `js/config.js` | Supabase 連線設定（publishable key） |
+| `js/auth.js` | 登入／註冊／登出與角色讀取 |
+| `js/store.js` | 共用資料庫讀寫與同步 |
+| `supabase-setup.sql` | 資料表與防重複預約索引 |
+| `supabase-auth-setup.sql` | 登入權限（RLS）設定 |
