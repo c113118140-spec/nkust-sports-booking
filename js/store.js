@@ -86,6 +86,7 @@
       return 'free';
     },
     hasStarted: function (r) { return startOf(r.date, r.hour) <= new Date(); },
+    all: function () { return cache.reservations.slice(); },
     reservationsOf: function (name) {
       return data.reservations.filter(function (r) { return r.student === name; })
         .sort(function (a, b) { return startOf(b.date, b.hour) - startOf(a.date, a.hour); });
