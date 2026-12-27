@@ -237,8 +237,7 @@
           '<td>' + (f.status === 'open' ? '<span class="tag open">開放中</span>' : '<span class="tag closed">暫停開放</span>') + '</td>' +
           '<td><input type="number" min="0" max="23" value="' + f.open + '" id="o_' + f.id + '" style="width:64px"> – ' +
           '<input type="number" min="1" max="24" value="' + f.close + '" id="c_' + f.id + '" style="width:64px"></td>' +
-          '<td><button class="btn btn-ghost btn-sm" data-act="saveHours" data-id="' + f.id + '">儲存時段</button> ' +
-          '<button class="btn btn-primary btn-sm" data-act="toggle" data-id="' + f.id + '">' + (f.status === 'open' ? '設為暫停' : '設為開放') + '</button></td></tr>';
+          '<td><button class="btn btn-ghost btn-sm" data-act="saveHours" data-id="' + f.id + '">儲存時段</button> ' + '</td></tr>';
       }).join('');
 
     var date = d.value, minH = 24, maxH = 0;
