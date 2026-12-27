@@ -250,10 +250,16 @@
   }
   function renderClosures() {
     var sel = $('clFacility');
-    if (sel && !sel.options.length) {
+    if (sel) {
+      var cur = sel.value;
       sel.innerHTML = S.facilities().map(function(f){ return '<option value="'+f.id+'">'+esc(f.name)+'</option>'; }).join('');
-      var hs = $('clHour');
-      for (var h=6; h<24; h++) hs.innerHTML += '<option value="'+h+'">'+pad(h)+':00–'+pad(h+1)+':00</option>';
+      if (cur) sel.value = cur;
+      var f = S.facility(sel.value) || S.facilities()[0];
+      var hs = $('clHour'), hcur = hs.value;
+      hs.innerHTML = '<option value="">整天暫停</option>' + (f ? S.hours(f).map(function(h){
+        return '<option value="'+h+'">'+pad(h)+':00–'+pad(h+1)+':00</option>';
+      }).join('') : '');
+      if (hcur) hs.value = hcur;
       if (!$('clDate').value) $('clDate').value = S.today();
     }
     var list = S.closures().filter(function(c){ return c.date >= S.today(); });
@@ -361,6 +367,8 @@
   function authValues() {
     return { name: $('authName').value.trim(), email: $('authEmail').value.trim(), password: $('authPassword').value };
   }
+  var clFac = $('clFacility');
+  if (clFac) clFac.addEventListener('change', renderClosures);
   var clBtn = $('clAdd');
   if (clBtn) clBtn.addEventListener('click', function () {
     var d = $('clDate').value, fid = $('clFacility').value, hv = $('clHour').value;
