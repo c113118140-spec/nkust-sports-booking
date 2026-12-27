@@ -350,7 +350,7 @@
   // 換日或其他分頁修改資料時同步畫面
   window.addEventListener('storage', function () { location.reload(); });
   // 其他人的預約/取消同步進來時，重新渲染目前畫面（管理員編輯中不打斷）
-  S.onChange(function () { if (!$('dlg').open && currentView !== 'admin') renderAll(); });
+  S.onChange(function () { if ($('dlg').open) return; if (currentView === 'admin') { if (!/INPUT|SELECT/.test(document.activeElement.tagName)) renderAdmin(); } else renderAll(); });
 
   /* ---------- 登入 ---------- */
   function renderAuth() {
