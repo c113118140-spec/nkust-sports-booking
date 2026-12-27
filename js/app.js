@@ -227,8 +227,6 @@
 
   /* ---------- 管理員 ---------- */
   function renderAdmin() {
-    var d = $('adDate');
-    if (!validDate(d.value)) d.value = S.today();
     var fs = S.facilities();
     $('adminFacilities').innerHTML =
       '<tr><th class="l">場地</th><th>類型</th><th class="l">位置</th><th>狀態</th><th>開放時段（時）</th><th>操作</th></tr>' +
@@ -239,31 +237,6 @@
           '<input type="number" min="1" max="24" value="' + f.close + '" id="c_' + f.id + '" style="width:64px"></td>' +
           '<td><button class="btn btn-ghost btn-sm" data-act="saveHours" data-id="' + f.id + '">儲存時段</button> ' + '</td></tr>';
       }).join('');
-
-    var date = d.value, minH = 24, maxH = 0;
-    fs.forEach(function (f) { minH = Math.min(minH, f.open); maxH = Math.max(maxH, f.close); });
-    var head = '<tr><th class="l">場地＼時段</th>';
-    for (var h = minH; h < maxH; h++) head += '<th>' + pad(h) + ':00</th>';
-    head += '</tr>';
-    var body = fs.map(function (f) {
-      var row = '<tr><td class="l">' + esc(f.name) + '</td>';
-      for (var h = minH; h < maxH; h++) {
-        if (h < f.open || h >= f.close) { row += '<td class="c-none">–</td>'; continue; }
-        var st = S.slotStatus(f, date, h), rec = S.activeAt(f.id, date, h);
-        var txt = { free: '空', booked: rec ? esc(rec.student) : '已約', past: rec ? esc(rec.student) : '已過', closed: '未開放' }[st];
-        row += '<td class="c-' + st + '">' + txt + '</td>';
-      }
-      return row + '</tr>';
-    }).join('');
-    $('adminBoard').innerHTML = head + body;
-
-    var recs = S.reservationsOn(date);
-    $('adminDetail').innerHTML = recs.length ? recs.map(function (r) {
-      var f = S.facility(r.facilityId);
-      return '<div class="item"><div><b>' + esc(f ? f.name : '') + '</b> ' + resStatus(r).tag +
-        '<div class="sub">🕘 ' + range(r.hour) + '　👤 ' + esc(r.student) + '</div></div>' +
-        (r.status === 'active' ? '<button class="btn btn-danger btn-sm" data-act="cancel" data-id="' + r.id + '">取消預約</button>' : '') + '</div>';
-    }).join('') : '<div class="empty">此日期沒有有效預約</div>';
 
     var all = S.all().filter(function (r) { return r.status === 'active' && !S.hasStarted(r); })
       .sort(function (x, y) { return (x.date + String(x.hour).padStart(2,'0')) < (y.date + String(y.hour).padStart(2,'0')) ? -1 : 1; });
@@ -352,7 +325,6 @@
   $('bName').addEventListener('input', function () { setName(this.value.trim()); });
   $('bSubmit').addEventListener('click', submitBooking);
   $('mName').addEventListener('input', function () { setName(this.value.trim()); renderMine(); });
-  $('adDate').addEventListener('change', renderAdmin);
   $('addForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var o = parseInt($('aOpen').value, 10), c = parseInt($('aClose').value, 10);
@@ -364,16 +336,6 @@
       if (ok) { form.reset(); $('aOpen').value = 8; $('aClose').value = 21; }
       toast(ok ? '已新增場地：' + name : '新增失敗，請稍後再試', ok ? 'ok' : 'err');
       renderAdmin();
-    });
-  });
-  $('resetBtn').addEventListener('click', function () {
-    confirmBox('重設示範資料', '<p>將清除所有預約與場地修改，並還原預設示範資料。</p>', '確認重設').then(function (ok) {
-      if (!ok) return;
-      S.reset().then(function (ok) {
-        selectedHour = null;
-        toast(ok ? (S.online ? '已清除所有預約紀錄' : '示範資料已重設') : '重設失敗，請稍後再試', ok ? 'ok' : 'err');
-        renderAll();
-      });
     });
   });
 
