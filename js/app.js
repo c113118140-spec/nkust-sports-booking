@@ -274,6 +274,22 @@
         '<div class="sub">📆 ' + r.date + '　🕘 ' + range(r.hour) + '　👤 ' + esc(r.student) + '</div></div>' +
         '<button class="btn btn-danger btn-sm" data-act="cancel" data-id="' + r.id + '">取消此預約</button></div>';
     }).join('') : '<div class="empty">目前沒有進行中的預約</div>';
+    renderClosures();
+  }
+  function renderClosures() {
+    var sel = $('clFacility');
+    if (sel && !sel.options.length) {
+      sel.innerHTML = S.facilities().map(function(f){ return '<option value="'+f.id+'">'+esc(f.name)+'</option>'; }).join('');
+      var hs = $('clHour');
+      for (var h=6; h<24; h++) hs.innerHTML += '<option value="'+h+'">'+pad(h)+':00–'+pad(h+1)+':00</option>';
+      if (!$('clDate').value) $('clDate').value = S.today();
+    }
+    var list = S.closures().filter(function(c){ return c.date >= S.today(); });
+    $('closureList').innerHTML = list.length ? list.map(function(c){
+      var f = S.facility(c.facilityId);
+      return '<div class="item"><div><b>'+esc(f?f.name:'')+'</b><div class="sub">📆 '+c.date+'　'+(c.hour===null?'整天暫停':'🕘 '+range(c.hour)+' 暫停')+'</div></div>'+
+        '<button class="btn btn-ghost btn-sm" data-act="removeClosure" data-id="'+c.id+'">恢復開放</button></div>';
+    }).join('') : '<div class="empty">目前沒有設定暫停的日期</div>';
   }
 
   /* ---------- 事件 ---------- */
@@ -283,6 +299,10 @@
     var el = e.target.closest('[data-act]');
     if (!el) return;
     var act = el.getAttribute('data-act'), id = el.getAttribute('data-id');
+    if (act === 'removeClosure') {
+      S.removeClosure(id).then(function(res){ toast(res.ok?'已恢復開放':res.msg, res.ok?'ok':'err'); renderAll(); });
+      return;
+    }
     if (act === 'goBook') {
       selectedHour = null;
       show('book');
@@ -380,6 +400,14 @@
   function authValues() {
     return { name: $('authName').value.trim(), email: $('authEmail').value.trim(), password: $('authPassword').value };
   }
+  var clBtn = $('clAdd');
+  if (clBtn) clBtn.addEventListener('click', function () {
+    var d = $('clDate').value, fid = $('clFacility').value, hv = $('clHour').value;
+    if (!d) { toast('請先選日期', 'err'); return; }
+    S.addClosure(fid, d, hv === '' ? null : parseInt(hv,10)).then(function(res){
+      toast(res.ok ? '已設為暫停：' + d : res.msg, res.ok ? 'ok' : 'err'); renderAll();
+    });
+  });
   $('authSignIn').addEventListener('click', function () {
     var v = authValues();
     if (!v.email || !v.password) { toast('請輸入 Email 和密碼', 'err'); return; }

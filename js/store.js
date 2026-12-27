@@ -25,7 +25,7 @@
       reservations: [r('f1', addDays(1), 18, '王小明'), r('f1', addDays(1), 19, '陳小美'), r('f2', addDays(1), 15, '陳小美')]
     };
   }
-  var data = { facilities: [], reservations: [] };
+  var data = { facilities: [], reservations: [], closures: [] };
   function loadLocal() {
     try {
       var raw = localStorage.getItem(KEY);
@@ -51,9 +51,9 @@
   function mapReservation(r) { return { id: r.id, facilityId: r.facility_id, date: r.date, hour: r.hour, student: r.student, userId: r.user_id, status: r.status, createdAt: r.created_at }; }
   function refresh() {
     if (!ONLINE) return Promise.resolve(false);
-    return Promise.all([api('facilities?select=*&order=id'), api('reservations?select=*&order=date,hour')])
+    return Promise.all([api('facilities?select=*&order=id'), api('reservations?select=*&order=date,hour'), api('closures?select=*&order=date').catch(function(){return [];})])
       .then(function (res) {
-        var next = { facilities: (res[0] || []).map(mapFacility), reservations: (res[1] || []).map(mapReservation) };
+        var next = { facilities: (res[0] || []).map(mapFacility), reservations: (res[1] || []).map(mapReservation), closures: (res[2] || []).map(function(c){return {id:c.id,facilityId:c.facility_id,date:c.date,hour:c.hour};}) };
         var changed = JSON.stringify(next) !== JSON.stringify(data);
         data = next;
         if (changed) emit();
@@ -81,12 +81,15 @@
     },
     slotStatus: function (f, date, hour) {
       if (f.status !== 'open') return 'closed';
+      if (Store.isClosed(f.id, date, hour)) return 'closed';
       if (startOf(date, hour) <= new Date()) return 'past';
       if (Store.activeAt(f.id, date, hour)) return 'booked';
       return 'free';
     },
     hasStarted: function (r) { return startOf(r.date, r.hour) <= new Date(); },
-    all: function () { return cache.reservations.slice(); },
+    all: function () { return data.reservations.slice(); },
+    closures: function () { return (data.closures||[]).slice(); },
+    isClosed: function (fid, date, hour) { return (data.closures||[]).some(function(c){return c.facilityId===fid && c.date===date && (c.hour===null || c.hour===hour);}); },
     reservationsOf: function (name) {
       return data.reservations.filter(function (r) { return r.student === name; })
         .sort(function (a, b) { return startOf(b.date, b.hour) - startOf(a.date, a.hour); });
@@ -94,6 +97,16 @@
     reservationsOn: function (date) {
       return data.reservations.filter(function (r) { return r.date === date && r.status === 'active'; })
         .sort(function (a, b) { return a.hour - b.hour; });
+    },
+    addClosure: function (fid, date, hour) {
+      return api('closures', { method:'POST', headers:{'Prefer':'return=representation'}, body: JSON.stringify({facility_id:fid, date:date, hour:hour}) })
+        .then(function(){ return refresh(); }).then(function(){ return {ok:true}; })
+        .catch(function(e){ return {ok:false, msg: e.status===409 ? '這個日期時段已經設為暫停了' : '設定失敗，請確認已建立 closures 資料表'}; });
+    },
+    removeClosure: function (id) {
+      return api('closures?id=eq.'+id, { method:'DELETE' })
+        .then(function(){ return refresh(); }).then(function(){ return {ok:true}; })
+        .catch(function(){ return {ok:false, msg:'恢復失敗'}; });
     },
     studentNames: function () {
       var s = [];
@@ -108,6 +121,7 @@
       if (!name) return Promise.resolve({ ok: false, msg: '請輸入預約人姓名' });
       if (hour < f.open || hour >= f.close) return Promise.resolve({ ok: false, msg: '該時段不在開放時間內' });
       if (f.status !== 'open') return Promise.resolve({ ok: false, msg: '此場地目前未開放預約' });
+      if (Store.isClosed(fid, date, hour)) return Promise.resolve({ ok: false, msg: '此時段已設為暫停開放' });
       if (startOf(date, hour) <= new Date()) return Promise.resolve({ ok: false, msg: '無法預約過去或已開始的時段' });
       if (Store.activeAt(fid, date, hour)) return Promise.resolve({ ok: false, msg: '該時段已被預約，請重新選擇' });
       if (!ONLINE) {
